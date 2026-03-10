@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🎲 Dado Virtual — AI Flask Lab</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh; background: #0b0f1e;
+      font-family: 'Segoe UI', system-ui, sans-serif; color: #e2e8f0;
+      display: flex; flex-direction: column; align-items: center;
+      padding: 2.5rem 1rem 4rem;
+    }
+    .card {
+      background: #111827; border: 1px solid #1f2f4a; border-radius: 22px;
+      padding: 2.5rem; width: min(460px, 96vw); box-shadow: 0 24px 70px rgba(0,0,0,.6);
+    }
+    h1 {
+      font-size: 1.9rem; text-align: center; margin-bottom: .2rem;
+      background: linear-gradient(135deg, #e94560, #ff7096);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+    .subtitle { text-align: center; color: #4b5e7a; font-size: .78rem; margin-bottom: 2rem; }
+    /* ── 3D Die ── */
+    .scene { width: 130px; height: 130px; perspective: 750px; margin: 0 auto 2rem; cursor: pointer; }
+    .cube  { width: 130px; height: 130px; position: relative; transform-style: preserve-3d; transform: rotateX(-18deg) rotateY(28deg); }
+    .cube.rolling { animation: cubeRoll 1.4s cubic-bezier(.25,.46,.45,.94) forwards; }
+    .cube.reveal  { animation: cubeReveal .35s ease-out forwards; }
+    .face {
+      position: absolute; width: 130px; height: 130px;
+      border: 2px solid rgba(233,69,96,.35); border-radius: 18px;
+      background: linear-gradient(140deg, #1c2b4a, #111827);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 2.8rem; font-weight: 900; color: #e94560;
+      backface-visibility: visible; user-select: none;
+    }
+    .face--front  { transform: rotateY(  0deg) translateZ(65px); }
+    .face--back   { transform: rotateY(180deg) translateZ(65px); }
+    .face--right  { transform: rotateY( 90deg) translateZ(65px); }
+    .face--left   { transform: rotateY(-90deg) translateZ(65px); }
+    .face--top    { transform: rotateX( 90deg) translateZ(65px); }
+    .face--bottom { transform: rotateX(-90deg) translateZ(65px); }
+    .face--front.lit {
+      border-color: #e94560;
+      text-shadow: 0 0 22px rgba(233,69,96,.7);
+      box-shadow: inset 0 0 28px rgba(233,69,96,.12);
+    }
+    @keyframes cubeRoll {
+      0%   { transform: rotateX(-18deg) rotateY( 28deg) rotateZ(  0deg); }
+      20%  { transform: rotateX(210deg) rotateY(130deg) rotateZ( 40deg); }
+      45%  { transform: rotateX(420deg) rotateY(280deg) rotateZ(-25deg); }
+      65%  { transform: rotateX(600deg) rotateY(400deg) rotateZ( 55deg); }
+      82%  { transform: rotateX(710deg) rotateY(500deg) rotateZ(-10deg); }
+      93%  { transform: rotateX(744deg) rotateY(527deg) rotateZ(  4deg); }
+      100% { transform: rotateX(-18deg) rotateY( 28deg) rotateZ(  0deg); }
+    }
+    @keyframes cubeReveal {
+      0%   { transform: rotateX(-18deg) rotateY(28deg) scale(1);    }
+      45%  { transform: rotateX(-18deg) rotateY(28deg) scale(1.10); }
+      100% { transform: rotateX(-18deg) rotateY(28deg) scale(1);    }
+    }
+    /* ── Presets ── */
+    .presets { display: flex; gap: .45rem; justify-content: center; flex-wrap: wrap; margin-bottom: 1rem; }
+    .preset  { padding: .28rem .75rem; border-radius: 20px; border: 1px solid #1f2f4a; background: transparent; color: #64748b; font-size: .82rem; cursor: pointer; transition: all .18s; width: auto; }
+    .preset:hover, .preset.active { border-color: #e94560; color: #e94560; background: rgba(233,69,96,.08); }
+    /* ── Input ── */
+    .field-label { display: block; font-size: .75rem; color: #4b5e7a; letter-spacing: .06em; text-transform: uppercase; margin-bottom: .35rem; }
+    input[type="number"] {
+      width: 100%; padding: .65rem 1rem; border-radius: 10px; border: 1px solid #1f2f4a;
+      background: #0d1422; color: #e2e8f0; font-size: 1.1rem; text-align: center;
+      outline: none; transition: border-color .2s; margin-bottom: 1.1rem; -moz-appearance: textfield;
+    }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; }
+    input[type="number"]:focus { border-color: #e94560; }
+    /* ── Roll button ── */
+    .btn-roll {
+      width: 100%; padding: .82rem; border-radius: 11px; border: none;
+      background: linear-gradient(135deg, #e94560, #c0304a); color: #fff;
+      font-size: 1.1rem; font-weight: 700; cursor: pointer; letter-spacing: .04em;
+      transition: opacity .18s, transform .1s; box-shadow: 0 4px 18px rgba(233,69,96,.35);
+    }
+    .btn-roll:hover   { opacity: .88; }
+    .btn-roll:active  { transform: scale(.97); }
+    .btn-roll:disabled { background: #1f2f4a; box-shadow: none; cursor: not-allowed; color: #4b5e7a; }
+    /* ── Result / Error ── */
+    .result-strip { display: flex; align-items: center; justify-content: center; gap: .7rem; margin-top: 1.1rem; min-height: 30px; }
+    .badge { background: rgba(233,69,96,.12); border: 1px solid rgba(233,69,96,.3); border-radius: 20px; padding: .18rem .8rem; font-size: .82rem; color: #e94560; font-weight: 600; }
+    .result-number { font-size: 1.1rem; color: #f0f4ff; }
+    .result-number strong { color: #e94560; }
+    .error-strip { text-align: center; color: #fbbf24; font-size: .88rem; margin-top: .7rem; min-height: 22px; }
+    /* ── History ── */
+    .history-section { margin-top: 1.8rem; border-top: 1px solid #1f2f4a; padding-top: 1.2rem; }
+    .section-title   { font-size: .72rem; color: #4b5e7a; letter-spacing: .1em; text-transform: uppercase; margin-bottom: .7rem; }
+    .chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+    .chip  { background: #0d1422; border: 1px solid #1f2f4a; border-radius: 8px; padding: .22rem .65rem; font-size: .78rem; color: #64748b; }
+    .chip b { color: #e94560; font-weight: 700; }
+    /* ── Tests ── */
+    .tests-section { margin-top: 1.8rem; border-top: 1px solid #1f2f4a; padding-top: 1.2rem; }
+    .btn-test { width: 100%; padding: .65rem; border-radius: 10px; border: 1px solid #1f2f4a; background: transparent; color: #64748b; font-size: .92rem; font-weight: 600; cursor: pointer; transition: all .18s; }
+    .btn-test:hover    { border-color: #4ade80; color: #4ade80; background: rgba(74,222,128,.06); }
+    .btn-test:disabled { opacity: .5; cursor: not-allowed; }
+    .test-output { display: none; margin-top: .8rem; background: #070d1c; border: 1px solid #1f2f4a; border-radius: 10px; padding: 1rem; font-family: 'Consolas', monospace; font-size: .73rem; line-height: 1.65; white-space: pre-wrap; word-break: break-all; max-height: 220px; overflow-y: auto; color: #64748b; }
+    .test-output.show { display: block; }
+    .test-output.ok   { color: #4ade80; border-color: rgba(74,222,128,.25); }
+    .test-output.err  { color: #f87171; border-color: rgba(248,113,113,.25); }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>🎲 Dado Virtual</h1>
+    <p class="subtitle">AI Flask Lab · http://127.0.0.1:8000</p>
+
+    <!-- 3D Die — también clickeable -->
+    <div class="scene" title="Clic para girar" onclick="rollDice()">
+      <div class="cube" id="cube">
+        <div class="face face--front" id="faceFront">?</div>
+        <div class="face face--back">·</div>
+        <div class="face face--right">·</div>
+        <div class="face face--left">·</div>
+        <div class="face face--top">·</div>
+        <div class="face face--bottom">·</div>
+      </div>
+    </div>
+
+    <!-- Presets rápidos -->
+    <div class="presets" id="presets">
+      <button class="preset active" onclick="setFaces(4,this)">d4</button>
+      <button class="preset"        onclick="setFaces(6,this)">d6</button>
+      <button class="preset"        onclick="setFaces(8,this)">d8</button>
+      <button class="preset"        onclick="setFaces(10,this)">d10</button>
+      <button class="preset"        onclick="setFaces(12,this)">d12</button>
+      <button class="preset"        onclick="setFaces(20,this)">d20</button>
+      <button class="preset"        onclick="setFaces(100,this)">d100</button>
+    </div>
+
+    <label class="field-label" for="faces">Número de caras</label>
+    <input id="faces" type="number" value="4" min="2" placeholder="Ej: 6, 20, 100" />
+
+    <button class="btn-roll" id="rollBtn" onclick="rollDice()">🎲 Girar el dado</button>
+
+    <div class="result-strip" id="resultStrip"></div>
+    <div class="error-strip"  id="errorStrip"></div>
+
+    <!-- Historial de tiradas -->
+    <div class="history-section" id="historySection" style="display:none">
+      <div class="section-title">📋 Últimas tiradas</div>
+      <div class="chips" id="historyList"></div>
+    </div>
+
+    <!-- Runner de tests integrado -->
+    <div class="tests-section">
+      <div class="section-title">🧪 Tests de la API</div>
+      <button class="btn-test" id="testBtn" onclick="runTests()">▶ Ejecutar pytest</button>
+      <pre class="test-output" id="testOutput"></pre>
+    </div>
+  </div>
+
+  <script>
+    const API           = 'http://127.0.0.1:8000';
+    const ROLL_DURATION = 1400;   // ms — must match cubeRoll animation
+    const MAX_HISTORY   = 8;
+
+    const cubeEl    = document.getElementById('cube');
+    const frontFace = document.getElementById('faceFront');
+    const rollBtn   = document.getElementById('rollBtn');
+    const resultEl  = document.getElementById('resultStrip');
+    const errorEl   = document.getElementById('errorStrip');
+
+    let history = [];
+    let busy    = false;
+
+    /* ── Preset buttons ─────────────────────────────── */
+    function setFaces(n, btn) {
+      document.getElementById('faces').value = n;
+      syncPresets(String(n));
+    }
+    function syncPresets(val) {
+      document.querySelectorAll('.preset').forEach(b => {
+        b.classList.toggle('active', b.textContent === 'd' + val);
+      });
+    }
+    document.getElementById('faces').addEventListener('input', e => syncPresets(e.target.value));
+
+    /* ── Roll ───────────────────────────────────────── */
+    async function rollDice() {
+      if (busy) return;
+      busy = true;
+
+      const faces = parseInt(document.getElementById('faces').value, 10);
+      resultEl.innerHTML  = '';
+      errorEl.textContent = '';
+      rollBtn.disabled    = true;
+      rollBtn.textContent = '⏳ Girando…';
+      frontFace.classList.remove('lit');
+
+      // Reinicia la animación CSS (reflow fuerza replay en tiradas repetidas)
+      cubeEl.classList.remove('rolling', 'reveal');
+      void cubeEl.offsetWidth;
+      cubeEl.classList.add('rolling');
+
+      // Parpadeo de números aleatorios mientras el dado gira
+      const flicker = setInterval(() => {
+        frontFace.textContent = Math.ceil(Math.random() * (faces >= 2 ? faces : 6));
+      }, 75);
+
+      // Petición al backend en paralelo con la animación
+      let ok = null, apiErr = null;
+      try {
+        const res  = await fetch(`${API}/roll?faces=${encodeURIComponent(faces)}`);
+        const data = await res.json();
+        if (!res.ok) apiErr = data?.error?.message ?? `Error ${res.status}`;
+        else         ok     = data;
+      } catch {
+        apiErr = '¿Está el servidor corriendo en el puerto 8000?';
+      }
+
+      // Esperar hasta que termine la animación
+      await sleep(ROLL_DURATION);
+      clearInterval(flicker);
+      cubeEl.classList.remove('rolling');
+
+      if (apiErr) {
+        frontFace.textContent = '✗';
+        errorEl.textContent   = apiErr;
+      } else {
+        frontFace.textContent = ok.result;
+        frontFace.classList.add('lit');
+        cubeEl.classList.add('reveal');
+        cubeEl.addEventListener('animationend', () => cubeEl.classList.remove('reveal'), { once: true });
+
+        resultEl.innerHTML =
+          `<span class="badge">d${ok.faces}</span>
+           <span class="result-number">Resultado: <strong>${ok.result}</strong></span>`;
+
+        addHistory(ok.faces, ok.result);
+      }
+
+      rollBtn.disabled    = false;
+      rollBtn.textContent = '🎲 Girar otra vez';
+      busy = false;
+    }
+
+    /* ── Historial ──────────────────────────────────── */
+    function addHistory(faces, result) {
+      history.unshift({ faces, result });
+      if (history.length > MAX_HISTORY) history.pop();
+      document.getElementById('historySection').style.display = '';
+      document.getElementById('historyList').innerHTML = history
+        .map(h => `<span class="chip">d${h.faces} → <b>${h.result}</b></span>`)
+        .join('');
+    }
+
+    /* ── Runner de pytest integrado ─────────────────── */
+    async function runTests() {
+      const btn = document.getElementById('testBtn');
+      const out = document.getElementById('testOutput');
+      btn.disabled    = true;
+      btn.textContent = '⏳ Ejecutando…';
+      out.className   = 'test-output show';
+      out.textContent = 'Ejecutando pytest…\n';
+
+      try {
+        const res  = await fetch(`${API}/run-tests`);
+        const data = await res.json();
+        const ok   = data.failed === 0 && data.exit_code === 0;
+        out.className   = 'test-output show ' + (ok ? 'ok' : 'err');
+        out.textContent = data.output ?? JSON.stringify(data, null, 2);
+      } catch {
+        out.className   = 'test-output show err';
+        out.textContent = '⚠ No se pudo conectar.\nAsegúrate de que Flask corre en http://127.0.0.1:8000';
+      }
+
+      btn.disabled    = false;
+      btn.textContent = '▶ Ejecutar pytest';
+    }
+
+    /* ── Utilidades ─────────────────────────────────── */
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+    document.getElementById('faces').addEventListener('keydown', e => {
+      if (e.key === 'Enter') rollDice();
+    });
+  </script>
+</body>
+</html>
